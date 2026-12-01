@@ -2,8 +2,10 @@ package com.example.keycloak.numberverification;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -34,7 +36,8 @@ public record VerificationConfig(
         boolean enforceUnique,
         String storeAttribute,
         boolean applyToExistingUsers,
-        boolean allowInsecureHttp) {
+        boolean allowInsecureHttp,
+        List<String> exemptEmails) {
 
     // Config keys - these are the property names shown in the admin console and used
     // by the Admin REST API. The environment variable for each is NUMBER_VERIFICATION_
@@ -55,6 +58,7 @@ public record VerificationConfig(
     public static final String ENFORCE_UNIQUE = "enforceUnique";
     public static final String APPLY_TO_EXISTING_USERS = "applyToExistingUsers";
     public static final String ALLOW_INSECURE_HTTP = "allowInsecureHttp";
+    public static final String EXEMPT_EMAILS = "exemptEmails";
 
     public static final int DEFAULT_MAX_ATTEMPTS = 5;
     public static final int DEFAULT_MAX_LENGTH = 64;
@@ -77,7 +81,8 @@ public record VerificationConfig(
                     false,
                     null,
                     false,
-                    false);
+                    false,
+                    List.of());
 
     public enum Method {
         POST,
@@ -106,6 +111,7 @@ public record VerificationConfig(
 
     public VerificationConfig {
         extraFields = Collections.unmodifiableMap(new LinkedHashMap<>(extraFields));
+        exemptEmails = List.copyOf(exemptEmails);
     }
 
     public boolean hasEndpoint() {
@@ -118,6 +124,24 @@ public record VerificationConfig(
 
     public boolean storesNumber() {
         return isSet(storeAttribute);
+    }
+
+    /**
+     * The exempt-list entry that matches this address: the address itself, or {@code @domain} for
+     * its exact domain (subdomains do not match).
+     *
+     * @return the matching entry, or {@code null} if the address is not exempt
+     */
+    public String exemptionFor(String email) {
+        if (!isSet(email) || email.indexOf('@') < 0) {
+            return null;
+        }
+        String address = email.trim().toLowerCase(Locale.ROOT);
+        String domain = address.substring(address.lastIndexOf('@'));
+        return exemptEmails.stream()
+                .filter(entry -> entry.equals(address) || entry.equals(domain))
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -183,7 +207,8 @@ public record VerificationConfig(
                 enforceUnique,
                 storeAttribute,
                 in.bool(APPLY_TO_EXISTING_USERS, defaults.applyToExistingUsers),
-                allowInsecureHttp);
+                allowInsecureHttp,
+                in.emailList(EXEMPT_EMAILS, defaults.exemptEmails));
     }
 
     /**
@@ -282,6 +307,31 @@ public record VerificationConfig(
             } catch (IllegalArgumentException e) {
                 throw new InvalidSettingException(key, e.getMessage());
             }
+        }
+
+        /**
+         * E-mail addresses and {@code @domain} entries, lowercased. Separated by commas, whitespace
+         * or the {@code ##} the admin console uses for multivalued settings.
+         */
+        List<String> emailList(String key, List<String> fallback) {
+            String raw = str(key, null);
+            if (raw == null) {
+                return fallback;
+            }
+            List<String> result = new ArrayList<>();
+            for (String entry : raw.split("##|[,\\s]+")) {
+                String item = entry.trim().toLowerCase(Locale.ROOT);
+                if (item.isEmpty()) {
+                    continue;
+                }
+                int at = item.indexOf('@');
+                if (at < 0 || at != item.lastIndexOf('@') || at == item.length() - 1) {
+                    throw new InvalidSettingException(
+                            key, "entry '" + item + "' must be an e-mail address or @domain");
+                }
+                result.add(item);
+            }
+            return result;
         }
 
         /**

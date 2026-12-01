@@ -66,7 +66,8 @@ public class NumberVerificationRequiredAction implements RequiredActionProvider 
         }
         boolean applyToExistingUsers;
         try {
-            applyToExistingUsers = configOf(context).applyToExistingUsers();
+            VerificationConfig config = configOf(context);
+            applyToExistingUsers = config.applyToExistingUsers() && exemption(user, config) == null;
         } catch (VerificationConfig.InvalidSettingException e) {
             logMisconfiguration(context, e);
             applyToExistingUsers = true; // fail closed: the user is challenged and told to wait
@@ -88,6 +89,17 @@ public class NumberVerificationRequiredAction implements RequiredActionProvider 
         } catch (VerificationConfig.InvalidSettingException e) {
             logMisconfiguration(context, e);
             challengeWithError(context, defaults, "numberVerificationUnavailable");
+            return;
+        }
+        String exemption = exemption(context.getUser(), config);
+        if (exemption != null) {
+            context.getEvent()
+                    .clone()
+                    .event(EventType.CUSTOM_REQUIRED_ACTION)
+                    .detail(Details.CUSTOM_REQUIRED_ACTION, PROVIDER_ID)
+                    .detail("number_verification_exempt", exemption)
+                    .success();
+            context.success();
             return;
         }
         context.challenge(form(context, config).createForm(FORM_TEMPLATE));
@@ -194,6 +206,14 @@ public class NumberVerificationRequiredAction implements RequiredActionProvider 
 
     private static boolean isVerified(UserModel user) {
         return Boolean.parseBoolean(user.getFirstAttribute(VERIFIED_ATTRIBUTE));
+    }
+
+    /**
+     * The exempt-list entry that lets this user skip verification. Only a verified e-mail address
+     * counts, so registering with someone else's address on an exempt domain gets nobody in.
+     */
+    private static String exemption(UserModel user, VerificationConfig config) {
+        return user.isEmailVerified() ? config.exemptionFor(user.getEmail()) : null;
     }
 
     /**

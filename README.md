@@ -112,6 +112,7 @@ environment-variable deployment keeps working unchanged after upgrading.
 | Enforce local uniqueness | `false` | Reject a number already bound to another account |
 | Apply to existing users | `false` | Also ask accounts that predate the action, at their next login |
 | Allow plain http endpoint | `false` | Permit an `http://` endpoint; off means https only |
+| Exempt e-mail addresses and domains | – | Accounts that skip verification, see below |
 
 Values are validated on save: a malformed URL, an unknown identifier source, or
 uniqueness enforcement without a storage attribute are all rejected with an inline
@@ -138,6 +139,7 @@ NUMBER_VERIFICATION_STORE_ATTRIBUTE=verifiedNumber
 NUMBER_VERIFICATION_ENFORCE_UNIQUE=true
 NUMBER_VERIFICATION_APPLY_TO_EXISTING_USERS=false
 NUMBER_VERIFICATION_ALLOW_INSECURE_HTTP=false
+NUMBER_VERIFICATION_EXEMPT_EMAILS=admin@example.org,@staff.example.org
 ```
 
 Server-wide values are checked at startup: an unknown identifier source, a malformed
@@ -176,6 +178,22 @@ sending an anonymous request.
 `Enforce local uniqueness` requires a storage attribute and is only a local backstop —
 the backend stays the authority. Note that storing the number puts it in the user
 database in clear text.
+
+### Exempting accounts
+
+**Exempt e-mail addresses and domains** lists accounts that never see the form, such as
+staff or administrators. Each entry is a full address (`admin@example.org`) or a domain
+prefixed with `@` (`@example.org`). A domain matches exactly: `@example.org` does not
+cover `staff.example.org`. Matching ignores case. In the console every entry gets its own
+input; as an environment variable the entries are separated by commas or spaces.
+
+The exemption only applies once the account's e-mail address is verified, so registering
+with someone else's address on an exempt domain does not skip the check. An exempt
+account still gets the action as a default action, but it completes silently at the next
+login without setting `numberVerified`. Taking the entry off the list later only brings
+the form back for that account if **Apply to existing users** is on, or after adding the
+action to the account by hand. Each skipped check is logged as a `CUSTOM_REQUIRED_ACTION`
+success event with the detail `number_verification_exempt` naming the matching entry.
 
 ## Make it mandatory
 

@@ -210,6 +210,16 @@ public class NumberVerificationRequiredActionFactory implements RequiredActionFa
                 .type(ProviderConfigProperty.BOOLEAN_TYPE)
                 .defaultValue("false")
                 .add()
+                .property()
+                .name(VerificationConfig.EXEMPT_EMAILS)
+                .label("Exempt e-mail addresses and domains")
+                .helpText(
+                        "Accounts that skip verification: an e-mail address such as"
+                                + " admin@example.org, or @example.org for every address on that"
+                                + " domain (not its subdomains). Only applies once the account's"
+                                + " e-mail address is verified.")
+                .type(ProviderConfigProperty.MULTIVALUED_STRING_TYPE)
+                .add()
                 .build();
     }
 
